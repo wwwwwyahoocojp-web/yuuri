@@ -1,5 +1,5 @@
 // オフラインでも動くように、アプリの部品を端末に保存する。利用者の記録はここには入らない（別の保存場所）。
-const CACHE = "monitoring-e31ea6a7ef";
+const CACHE = "monitoring-9d1db967b3";
 const FILES = ["./app.js", "./icons/icon-180.png", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-64.png", "./", "./lib/data.js", "./lib/dictation.js", "./lib/hygiene.js", "./lib/months.js", "./lib/printform.js", "./lib/records.js", "./lib/rules.js", "./lib/store.js", "./manifest.webmanifest", "./style.css"];
 
 self.addEventListener("install", (e) => {
