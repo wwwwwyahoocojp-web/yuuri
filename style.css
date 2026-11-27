@@ -1,0 +1,50 @@
+:root{--bg:#f6f7f4;--fg:#1d2420;--mute:#66706a;--line:#d5dbd6;--card:#fff;--pri:#1f6f5c;--pri-fg:#fff;--warn:#b3541e;--bad:#b3261e;--ok:#e2efda;--part:#fff2cc;--cont:#ddebf7}
+@media(prefers-color-scheme:dark){:root{--bg:#161a18;--fg:#e8ece9;--mute:#9aa5a0;--line:#33403a;--card:#1f2623;--pri:#3aa88d;--pri-fg:#06130f;--ok:#2e4a2a;--part:#52441a;--cont:#1e3a52;--warn:#e8915a;--bad:#f08a82}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,"Hiragino Sans","Yu Gothic",sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+.top{position:sticky;top:0;z-index:5;background:var(--pri);color:var(--pri-fg);display:flex;gap:4px;align-items:center;padding:8px 12px;flex-wrap:wrap}
+.top a{color:inherit;text-decoration:none;padding:6px 12px;border-radius:8px;font-weight:600}
+.top a.on{background:rgba(255,255,255,.22)}
+.top .brand{font-weight:700;margin-right:8px}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:1.25rem;margin:.2em 0 .6em}h2{font-size:1.05rem;margin:1.2em 0 .5em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.mute{color:var(--mute);font-size:.9rem}
+button,.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:8px 14px;border-radius:10px;cursor:pointer;min-height:40px}
+button.pri{background:var(--pri);color:var(--pri-fg);border-color:var(--pri);font-weight:700}
+button.danger{color:var(--bad)}
+button:disabled{opacity:.5}
+textarea,input,select{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;width:100%}
+textarea{min-height:110px;resize:vertical}
+label{display:block;font-weight:600;margin:.6em 0 .2em}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
+.tile{display:block;text-align:center;border:1px solid var(--line);border-radius:10px;padding:8px 4px;text-decoration:none;color:inherit;background:var(--card)}
+.tile.done{background:var(--ok)}.tile small{display:block;color:var(--mute)}
+.notice{border-left:4px solid var(--warn);background:var(--part);color:#3a2b00;padding:8px 12px;border-radius:8px;margin:8px 0}
+@media(prefers-color-scheme:dark){.notice{color:#fbeab8}}
+.notice.bad{border-color:var(--bad)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border-radius:999px;padding:6px 14px;border:2px solid transparent;background:var(--line)}
+.chip.on[data-v="達成"]{background:var(--ok);border-color:#7fae6e}
+.chip.on[data-v="一部達成"]{background:var(--part);border-color:#d6b441}
+.chip.on[data-v="継続中"]{background:var(--cont);border-color:#6fa0cf}
+.item{border-top:1px solid var(--line);padding:8px 0;display:grid;grid-template-columns:auto 1fr;gap:4px 8px}
+.item .fields{display:grid;grid-template-columns:1fr;gap:6px}
+.item .sel{display:flex;gap:6px;flex-wrap:wrap}.item .sel select{width:auto;flex:1;min-width:120px}
+.issue{color:var(--bad);font-size:.9rem}
+.saved{color:var(--pri);font-size:.9rem;min-height:1.4em}
+table.hist{border-collapse:collapse;width:100%}table.hist td,table.hist th{border:1px solid var(--line);padding:4px 8px;text-align:center}
+#print-area{display:none}
+.paper{border-collapse:collapse;width:100%;table-layout:fixed;background:#fff;color:#000;font-size:10.5pt}
+.paper td{border:1px solid #000;padding:3px 6px;vertical-align:top;line-height:1.35;overflow-wrap:anywhere}
+.paper td.gap{border:none;padding:0}.paper td.title{text-align:center;font-weight:700;font-size:13pt;border:none;vertical-align:middle}
+.paper td.lbl{vertical-align:middle}.paper td.c{text-align:center}.paper td.b{font-weight:700;vertical-align:middle}
+.preview{overflow-x:auto;background:#fff;padding:8px;border:1px solid var(--line);border-radius:8px}
+.preview .paper{min-width:760px}
+@page{size:A4 landscape;margin:8mm}
+@media print{
+  body{background:#fff}.top,main{display:none!important}
+  #print-area{display:block!important}
+  .sheet{page-break-after:always;break-after:page}.sheet:last-child{page-break-after:auto;break-after:auto}
+}
