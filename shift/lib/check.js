@@ -1,6 +1,7 @@
 // 確認：希望休の回数、常勤の所定時間、1日の出勤人数、管理者のいる日。
 import { businessDays, daysInMonth, scheduled } from "./calendar.js";
 import { kindOf, hoursOf, effective, isAttending } from "./cells.js";
+import { coverage, shortage } from "./coverage.js";
 
 /** 実際の値（変更があれば変更）。 */
 export function actual(month, staffId, d) {
@@ -18,6 +19,11 @@ export function dailyCounts(month, staff, y, m) {
   const out = {};
   for (let d = 1; d <= daysInMonth(y, m); d++) out[d] = staff.filter((s) => isAttending(actual(month, s.id, d))).length;
   return out;
+}
+
+/** その日の配置（看護・機能訓練・8時間勤務の人・キャラバンの運転者）。 */
+export function dayCoverage(month, staff, d, rules) {
+  return coverage(staff, (id) => actual(month, id, d), rules);
 }
 
 /** 管理者が数字で出勤している日は 1（原本の37行目と同じ。機能を兼ねる日も、出勤なら 1）。 */
@@ -46,12 +52,25 @@ export function checkMonth(month, staff, y, m, rules) {
     }
   }
   const counts = dailyCounts(month, staff, y, m);
-  const low = bd.filter((d) => counts[d] < rules.minStaffPerDay);
-  if (low.length) issues.push({ level: "warn", text: `出勤が${rules.minStaffPerDay}人に足りない日：${low.map((d) => `${d}日(${counts[d]}人)`).join("、")}` });
-  const mf = managerFlags(month, staff, y, m);
-  if (staff.some((s) => s.role === "管理")) {
-    const none = bd.filter((d) => !mf[d]);
-    if (none.length) issues.push({ level: "warn", text: `管理者が出勤していない日：${none.map((d) => `${d}日`).join("、")}` });
+  if (rules.daily.minStaffPerDay > 0) {
+    const low = bd.filter((d) => counts[d] < rules.daily.minStaffPerDay);
+    if (low.length) issues.push({ level: "warn", text: `出勤が${rules.daily.minStaffPerDay}人に足りない日：${low.map((d) => `${d}日(${counts[d]}人)`).join("、")}` });
+  }
+  // 毎日の配置
+  const lack = { nurse: [], functional: [], full: [], caravanAM: [], caravanPM: [], fullTarget: [] };
+  for (const d of bd) {
+    const sh = shortage(dayCoverage(month, staff, d, rules), rules);
+    for (const k of Object.keys(lack)) if (sh[k] > 0) lack[k].push(`${d}日`);
+  }
+  const names = { nurse: `看護が${rules.daily.nurseMin}人に足りない日`, functional: `機能訓練指導員が${rules.daily.functionalMin}人に足りない日`, full: `8時間勤務の人が${rules.daily.fullTimeMin}人に足りない日`, caravanAM: `キャラバンの運転者（朝）が${rules.daily.caravanMin}人に足りない日`, caravanPM: `キャラバンの運転者（夕）が${rules.daily.caravanMin}人に足りない日` };
+  for (const k of Object.keys(names)) if (lack[k].length) issues.push({ level: "warn", text: `${names[k]}：${lack[k].join("、")}` });
+  if (lack.fullTarget.length && !lack.full.length) issues.push({ level: "info", text: `8時間勤務の人が目標${rules.daily.fullTimeTarget}人に届かない日：${lack.fullTarget.length}日` });
+  // 連続勤務
+  for (const s of staff.filter((x) => x.kind !== "応")) {
+    let run = 0;
+    let worst = 0;
+    for (let d = 1; d <= daysInMonth(y, m); d++) { run = isAttending(actual(month, s.id, d)) ? run + 1 : 0; worst = Math.max(worst, run); }
+    if (worst > rules.maxConsecutive) issues.push({ level: "warn", text: `${s.symbol}：${worst}日連続の勤務があります（上限${rules.maxConsecutive}日）` });
   }
   return issues;
 }

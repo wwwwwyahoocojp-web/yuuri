@@ -1,5 +1,5 @@
 // 勤務表（シフト）アプリ。ルール・職員・勤務表は、この端末のブラウザの中にだけ保存する（どこにも送らない）。
-import { DEFAULT_RULES, DEFAULT_STAFF, ROLES } from "./lib/defaults.js";
+import { DEFAULT_RULES, DEFAULT_STAFF, ROLES, ABILITIES } from "./lib/defaults.js";
 import { createStore, idbAdapter, memoryAdapter } from "./lib/store.js";
 import { currentMonth, monthKey, monthLabel, shift } from "./lib/months.js";
 import { daysInMonth, weekday, WEEKDAY_NAMES, isBusinessDay, isHoliday, scheduled } from "./lib/calendar.js";
@@ -40,6 +40,7 @@ async function loadSettings() {
   rules = { ...clone(DEFAULT_RULES), ...saved };
   rules.colors = { ...clone(DEFAULT_RULES.colors), ...(saved.colors ?? {}) };
   rules.weeklyRest = { ...DEFAULT_RULES.weeklyRest, ...(saved.weeklyRest ?? {}) };
+  rules.daily = { ...DEFAULT_RULES.daily, ...(saved.daily ?? {}) };
   let st = await store.staff();
   if (!st) { st = DEFAULT_STAFF.map((s, i) => ({ ...clone(s), id: `S${String(i + 1).padStart(2, "0")}` })); await store.saveStaff(st); }
   staff = st;
@@ -86,7 +87,7 @@ async function sheetView() {
     const mf = managerFlags(month, staff, y, m);
     for (let d = 1; d <= days; d++) {
       sumCells.count[d].textContent = String(c[d]);
-      sumCells.count[d].style.color = isBusinessDay(y, m, d, rules) && c[d] < rules.minStaffPerDay ? "#c00" : "";
+      sumCells.count[d].style.color = isBusinessDay(y, m, d, rules) && rules.daily.minStaffPerDay > 0 && c[d] < rules.daily.minStaffPerDay ? "#c00" : "";
       sumCells.mgr[d].textContent = mf[d] ? "1" : "";
     }
     for (const s of staff) sumCells.tot[s.id].textContent = totalHours(month, s.id, y, m, rules).toFixed(1);
@@ -118,7 +119,7 @@ async function sheetView() {
   for (const s of staff) {
     const tot = h("td", { class: "tot" }, "");
     sumCells.tot[s.id] = tot;
-    const label = `${s.role} ${s.kind}${staff.indexOf(s) + 1}　${s.name || s.symbol}`;
+    const label = s.kind === "応" ? `応援　${s.name || s.symbol}` : `${s.role} ${s.kind}${staff.indexOf(s) + 1}　${s.name || s.symbol}`;
     rows.push(h("tr", {}, h("td", { class: "lbl", rowspan: 2, title: s.note ?? "" }, label), h("td", { class: "kind" }, "予定"), ...Array.from({ length: days }, (_, i) => cell(s, i + 1, "plan")), tot));
     rows.push(h("tr", {}, h("td", { class: "kind" }, "変更"), ...Array.from({ length: days }, (_, i) => cell(s, i + 1, "change")), h("td", { class: "tot" }, "")));
   }
@@ -156,7 +157,7 @@ async function wishView() {
   const counts = {};
   const options = (s) => (s.kind === "常" ? ["", "希", "有"] : ["", ...(s.options?.length ? s.options : [s.hours]).map((o) => `出${o}`)]);
   const save = async () => { await store.saveMonth(key, month); msg.textContent = "保存しました"; };
-  const rows = staff.map((s) => {
+  const rows = staff.filter((s) => s.kind !== "応").map((s) => {
     const cnt = h("td", { class: "tot" }, "");
     counts[s.id] = cnt;
     const upd = () => {
@@ -213,13 +214,15 @@ async function rulesView() {
   const staffRows = staff.map((s, i) => {
     const f = (k, type = "text", w) => { const el = h("input", { type, value: s[k] ?? "", style: w ? `width:${w}` : "", onchange() { s[k] = type === "number" ? Number(el.value) : el.value; saveAll(); } }); return el; };
     const role = h("select", { onchange() { s.role = role.value; saveAll(); } }, ROLES.map((r) => h("option", { value: r, selected: r === s.role }, r)));
-    const kind = h("select", { onchange() { s.kind = kind.value; saveAll(); } }, ["常", "非"].map((r) => h("option", { value: r, selected: r === s.kind }, r === "常" ? "常勤" : "非常勤")));
+    const kind = h("select", { onchange() { s.kind = kind.value; saveAll(); } }, ["常", "非", "応"].map((r) => h("option", { value: r, selected: r === s.kind }, r === "常" ? "常勤" : r === "非" ? "非常勤" : "応援")));
     const opt = h("input", { value: (s.options ?? []).join(","), placeholder: "例 2,4", style: "width:5em", onchange() { s.options = opt.value.split(/[,、\s]+/).map(Number).filter((n) => n > 0); saveAll(); } });
     const sideDay = h("select", { onchange() { s.side = sideDay.value === "" ? undefined : { weekday: Number(sideDay.value), role: s.side?.role || "機能" }; saveAll(); route(); } }, h("option", { value: "" }, "なし"), WEEKDAY_NAMES.map((n, k) => h("option", { value: k, selected: s.side?.weekday === k }, n)));
     const sideRole = h("input", { value: s.side?.role ?? "", style: "width:4em", placeholder: "職種", onchange() { if (s.side) { s.side.role = sideRole.value; saveAll(); } } });
+    const drive = h("select", { onchange() { s.drive = drive.value; saveAll(); } }, ["", "キャラバン", "バネット"].map((r) => h("option", { value: r, selected: (s.drive ?? "") === r }, r || "しない")));
+    const abil = h("input", { value: (s.abilities ?? []).join("、"), style: "width:9em", placeholder: ABILITIES.join("、"), onchange() { s.abilities = abil.value.split(/[、,\s]+/).filter(Boolean); saveAll(); } });
     const move = (dir) => async () => { const j = i + dir; if (j < 0 || j >= staff.length) return; [staff[i], staff[j]] = [staff[j], staff[i]]; await saveAll(); rulesView(); };
     return h("tr", {}, h("td", {}, String(i + 1)), h("td", {}, f("symbol", "text", "3.5em")), h("td", {}, role), h("td", {}, kind), h("td", {}, f("hours", "number", "4.5em")), h("td", {}, opt), h("td", {}, f("time", "text", "9em")),
-      h("td", {}, f("name", "text", "7em")), h("td", {}, sideDay, " ", sideRole), h("td", {}, f("note", "text", "12em")),
+      h("td", {}, f("name", "text", "7em")), h("td", {}, drive), h("td", {}, abil), h("td", {}, sideDay, " ", sideRole), h("td", {}, f("note", "text", "12em")),
       h("td", { style: "white-space:nowrap" }, h("button", { onclick: move(-1) }, "↑"), h("button", { onclick: move(1) }, "↓"),
         h("button", { class: "danger", onclick: async () => { if (confirm(`${s.symbol} を一覧から外します。これまでの勤務表の、その人の行は、表示されなくなります。よろしいですか？`)) { staff.splice(i, 1); await saveAll(); rulesView(); } } }, "外す")));
   });
@@ -237,16 +240,26 @@ async function rulesView() {
         num("週休（日曜のほか）週あたり", () => rules.weeklyRest.perWeek, (v) => { rules.weeklyRest.perWeek = v; }),
         num("週休を入れる週：営業日が何日以上", () => rules.weeklyRest.minBusinessDays, (v) => { rules.weeklyRest.minBusinessDays = v; })),
       h("p", { class: "mute" }, "週は、月曜から日曜です。月の頭や終わりの半端な週は、営業日が上の日数に足りなければ、週休を入れません（写真の合計時間と合うように、初期値は4日です）。"),
+      chk("その週に希望休（希）があれば、それを週休にする（実際の11月の表の数え方）", () => rules.weeklyRest.wishCounts, (v) => { rules.weeklyRest.wishCounts = v; }),
       chk("有給の時間を、合計に含める", () => rules.countPaidLeaveHours, (v) => { rules.countPaidLeaveHours = v; })),
+    h("div", { class: "card" }, h("h2", {}, "毎日の配置（現場の決まり）"),
+      h("div", { class: "row" },
+        num("看護：毎日（人以上）", () => rules.daily.nurseMin, (v) => { rules.daily.nurseMin = v; }),
+        num("機能訓練指導員：毎日（人以上）", () => rules.daily.functionalMin, (v) => { rules.daily.functionalMin = v; }),
+        num("8時間勤務の人：最低（人）", () => rules.daily.fullTimeMin, (v) => { rules.daily.fullTimeMin = v; }),
+        num("8時間勤務の人：目標（人）", () => rules.daily.fullTimeTarget, (v) => { rules.daily.fullTimeTarget = v; }),
+        num("キャラバンの運転者：朝・夕とも（人以上）", () => rules.daily.caravanMin, (v) => { rules.daily.caravanMin = v; })),
+      h("p", { class: "mute" }, "「できる仕事」に「看護」「機能訓練」が入っている人を、数えます。管理者（A）は、機能訓練としても数えます。8時間勤務の人は、1日の時間が常勤の時間（上の「1日の時間」）以上の人です。")),
     h("div", { class: "card" }, h("h2", {}, "確認の基準"),
-      h("div", { class: "row" }, num("希望休の上限（回／月）", () => rules.wishLimit, (v) => { rules.wishLimit = v; }), num("1日の出勤人数の基準（人）", () => rules.minStaffPerDay, (v) => { rules.minStaffPerDay = v; })),
-      h("p", { class: "mute" }, "基準に足りない日は、勤務表の下の「確認」に出ます（人員基準は、あとで細かく足せます）。")),
+      h("div", { class: "row" }, num("希望休の上限（回／月）", () => rules.wishLimit, (v) => { rules.wishLimit = v; }), num("最大の連続勤務日数", () => rules.maxConsecutive, (v) => { rules.maxConsecutive = v; }),
+        num("1日の出勤人数の基準（人。0＝使わない）", () => rules.daily.minStaffPerDay, (v) => { rules.daily.minStaffPerDay = v; })),
+      h("p", { class: "mute" }, "希望休は、上限を超えていても、希望どおりに入れます（確認に出します）。人員基準（相談員・介護職員の人数）は、いまは使いません。あとで足せます。")),
     h("div", { class: "card" }, h("h2", {}, "色"), colors),
     h("div", { class: "card" }, lines("印刷の下の注記", () => rules.notes, (v) => { rules.notes = v; }, "1行に1つ。印刷の勤務表の下に、そのまま出ます。")),
     h("div", { class: "card", style: "overflow-x:auto" }, h("h2", {}, "職員"),
       h("p", { class: "mute" }, "記号（A、B…）で扱います。名前は、入れた場合だけ、この端末の中に保存され、画面と印刷に出ます。送迎のように時間を選べる人は「選べる時間」に 2,4 と入れます。"),
-      h("table", { class: "stafftbl" }, h("thead", {}, h("tr", {}, ["No", "記号", "職種", "常/非", "1回の時間", "選べる時間", "時間帯", "名前", "兼務する曜日・職種", "メモ", ""].map((t) => h("th", {}, t)))), h("tbody", {}, ...staffRows)),
-      h("button", { onclick: async () => { staff.push({ id: `S${Date.now().toString(36)}`, symbol: "?", role: "介護", kind: "非", hours: 4, time: "" }); await saveAll(); rulesView(); } }, "職員を足す")),
+      h("table", { class: "stafftbl" }, h("thead", {}, h("tr", {}, ["No", "記号", "職種", "常/非", "1回の時間", "選べる時間", "時間帯", "名前", "運転できる車", "できる仕事", "兼務する曜日・職種", "メモ", ""].map((t) => h("th", {}, t)))), h("tbody", {}, ...staffRows)),
+      h("button", { onclick: async () => { staff.push({ id: `S${Date.now().toString(36)}`, symbol: "?", role: "介護", kind: "非", hours: 4, time: "", abilities: [], drive: "" }); await saveAll(); rulesView(); } }, "職員を足す")),
     h("button", { class: "danger", onclick: async () => { if (!confirm("ルールと職員を、最初の設定に戻します。勤務表のデータは消えません。よろしいですか？")) return; await store.saveRules(null); await store.saveStaff(null); await loadSettings(); rulesView(); } }, "最初の設定に戻す"),
   );
 }
@@ -274,7 +287,7 @@ async function printView() {
         return el("td", { style: css(st) }, shown);
       });
       const first = row === "plan";
-      body.push(tr(...(first ? [el("td", { rowspan: 2 }, `${s.role}${s.kind}`), el("td", { rowspan: 2 }, String(idx + 1)), el("td", { rowspan: 2, style: "font-size:6.5pt" }, s.name || s.symbol)] : []), el("td", {}, label), ...cells, el("td", {}, first ? totalHours(month, s.id, y, m, rules).toFixed(1) : "")));
+      body.push(tr(...(first ? [el("td", { rowspan: 2 }, s.kind === "応" ? "応援" : `${s.role}${s.kind}`), el("td", { rowspan: 2 }, s.kind === "応" ? "" : String(idx + 1)), el("td", { rowspan: 2, style: "font-size:6.5pt" }, s.name || s.symbol)] : []), el("td", {}, label), ...cells, el("td", {}, first ? totalHours(month, s.id, y, m, rules).toFixed(1) : "")));
     }
   });
   const counts = dailyCounts(month, staff, y, m);
